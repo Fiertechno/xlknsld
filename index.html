@@ -7,7 +7,6 @@
 
   <!-- بەستنەوەی ڕاستەوخۆی فایلە فۆنتە ڕەسەنەکان لە فۆڵدەری fonts/ -->
   <style id="dynamic-fonts-style">
-    /* فۆنتی ئەلوەند - ناوی ناو وۆرد و ناوی فایل */
     @font-face {
       font-family: 'Ali_K_Alwand';
       src: url('./fonts/AL_KWND.TTF') format('truetype');
@@ -18,8 +17,6 @@
       src: url('./fonts/AL_KWND.TTF') format('truetype');
       font-display: swap;
     }
-
-    /* فۆنتی سەمیک - ناوی ناو وۆرد و ناوی فایل */
     @font-face {
       font-family: 'Ali_K_Samik';
       src: url('./fonts/AL_KSMK.TTF') format('truetype');
@@ -30,8 +27,6 @@
       src: url('./fonts/AL_KSMK.TTF') format('truetype');
       font-display: swap;
     }
-
-    /* فۆنتی سەرچیا عەلی */
     @font-face {
       font-family: '10_Sarchia_Ali';
       src: url('./fonts/10_SARCHIA_ALI.TTF') format('truetype');
@@ -203,18 +198,31 @@
       text-align: right;
     }
 
+    /* پاراستنی تەواوی دیزاین، چوارچێوە، خشتە، سەرپەڕە و ژێرپەڕەی ڕەسەنی وۆرد */
     .docx-wrapper {
       background: transparent !important;
       padding: 0 !important;
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: center !important;
     }
     .docx-wrapper > section.docx {
-      margin: 0 auto 14px !important;
-      box-shadow: 0 4px 18px rgba(0,0,0,0.14) !important;
-      width: 210mm !important;
-      min-height: 297mm !important;
+      margin: 0 auto 16px !important;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.16) !important;
+      background-color: #ffffff !important;
+      position: relative !important;
       outline: none !important;
+      overflow: visible !important;
+    }
+    /* چینێکی تایبەت بۆ چوارچێوەی دەرهێنراو لە XMLـی وۆرد */
+    .extracted-page-border {
+      position: absolute;
+      pointer-events: none;
+      z-index: 20;
+      box-sizing: border-box;
     }
 
+    /* پەڕەکانی PDF */
     .pdf-page-box {
       position: relative;
       width: 210mm;
@@ -369,6 +377,16 @@
         <option value="28pt">28</option>
       </select>
 
+      <!-- هەڵبژاردن یان چاککردنی چوارچێوەی پەڕە -->
+      <select id="borderPreset" onchange="applyCustomPageBorder(this.value)" title="چوارچێوەی پەڕە">
+        <option value="">🖼️ چوارچێوەی پەڕە (ڕەسەن)</option>
+        <option value="none">بێ چوارچێوە</option>
+        <option value="2px solid #000000">هێڵی سادەی ڕەش</option>
+        <option value="4px double #000000">چوارچێوەی دووانە (Double)</option>
+        <option value="3px solid #1e3a8a">چوارچێوەی شین</option>
+        <option value="4px ridge #0f172a">چوارچێوەی بارز (3D)</option>
+      </select>
+
       <!-- دۆخی کیبۆردی عەرەبی بۆ کوردی -->
       <button class="btn btn-tool" id="arabicModeBtn" onclick="toggleArabicKeyboardMode()">⌨️ کیبۆردی عەرەبی: ناچالاک</button>
 
@@ -398,8 +416,7 @@
       <div class="a4-container" id="defaultContainer">
         <div class="editable-a4" id="editor" contenteditable="true" style="font-family: 'Tahoma', sans-serif;">
           <p style="text-align: center; font-size: 18pt; font-weight: bold;">پەڕەی دەستکاریکردنی Word و PDF (A4)</p>
-          <p>کلیک لە <b>«📂 کردنەوەی فایل»</b> بکە بۆ کردنەوەی فایلی وۆرد یان PDF. هەر سێ فۆنتەکانی <b>AL_KWND.TTF</b> و <b>AL_KSMK.TTF</b> و <b>10_SARCHIA_ALI.TTF</b> بە شێوەی خۆکار دەناسرێنەوە.</p>
-          <p>تاقیکردنەوەی ڕاستەوخۆ بە فۆنتی ئەلوەند (Ali_K_Alwand): <span style="font-family: 'Ali_K_Alwand'; font-size: 18pt;">١) كام لةمانة لة ريَطاي قةد زؤرنابيَت؟</span></p>
+          <p>کلیک لە <b>«📂 کردنەوەی فایل»</b> بکە بۆ کردنەوەی فایلی وۆرد یان PDF. هەموو چوارچێوەی پەڕەکان (Page Borders)، سەرپەڕە، ژێرپەڕە و خشتەکان ڕاستەوخۆ لە XMLـی وۆرد دەخوێنرێنەوە.</p>
         </div>
       </div>
     </div>
@@ -437,10 +454,11 @@
     let pendingPdfBuffer = null;
 
     function fitToMobileScreen() {
+      const targetPage = document.querySelector('.docx-wrapper > section.docx, .a4-container, .pdf-page-box');
+      const pagePixelWidth = targetPage ? targetPage.offsetWidth || 794 : 794;
       const screenWidth = window.innerWidth - 16;
-      const a4PixelWidth = 794;
-      if (screenWidth < a4PixelWidth) {
-        currentZoom = +(screenWidth / a4PixelWidth).toFixed(2);
+      if (screenWidth < pagePixelWidth) {
+        currentZoom = +(screenWidth / pagePixelWidth).toFixed(2);
       } else {
         currentZoom = 1;
       }
@@ -464,7 +482,6 @@
     });
     window.addEventListener('resize', fitToMobileScreen);
 
-    // پشکنینی باربوونی فۆنتەکان لە فۆڵدەری fonts/
     async function verifyFontsLoaded() {
       if (!document.fonts) return;
       const targetFonts = ['Ali_K_Alwand', 'Ali_K_Samik', '10_Sarchia_Ali'];
@@ -475,15 +492,13 @@
           if (document.fonts.check(`16px "${f}"`)) loadedCount++;
         } catch (e) {}
       }
-      const statusEl = document.getElementById('fontStatus');
-      statusEl.textContent = `فۆنتەکان: ${loadedCount}/3 باربوون`;
+      document.getElementById('fontStatus').textContent = `فۆنتەکان: ${loadedCount}/3 باربوون`;
     }
 
     function execCmd(command, value = null) {
       document.execCommand(command, false, value);
     }
 
-    // جێبەجێکردنی فۆنت لەسەر دەقی دیاریکراو یان تەواوی پەڕەکە
     function applyFontFamily(fontName) {
       const sel = window.getSelection();
       if (sel && !sel.isCollapsed && sel.rangeCount > 0) {
@@ -518,6 +533,25 @@
       }
     }
 
+    function applyCustomPageBorder(borderValue) {
+      if (!borderValue) return;
+      const pages = document.querySelectorAll('.docx-wrapper > section.docx, .a4-container');
+      pages.forEach(page => {
+        let overlay = page.querySelector('.extracted-page-border');
+        if (!overlay) {
+          overlay = document.createElement('div');
+          overlay.className = 'extracted-page-border';
+          page.appendChild(overlay);
+        }
+        if (borderValue === 'none') {
+          overlay.style.border = 'none';
+        } else {
+          overlay.style.inset = '10mm';
+          overlay.style.border = borderValue;
+        }
+      });
+    }
+
     function insertTable() {
       const html = `
         <table border="1" style="width:100%; border-collapse:collapse; margin:10px 0; text-align:right;">
@@ -535,16 +569,8 @@
     }
 
     const arabicToKurdishKeyMap = {
-      'ة': 'ە',
-      'ؤ': 'ۆ',
-      'ي': 'ی',
-      'ى': 'ی',
-      'ك': 'ک',
-      'ث': 'پ',
-      'ض': 'چ',
-      'ط': 'گ',
-      'ظ': 'ڤ',
-      'ذ': 'ژ'
+      'ة': 'ە', 'ؤ': 'ۆ', 'ي': 'ی', 'ى': 'ی', 'ك': 'ک',
+      'ث': 'پ', 'ض': 'چ', 'ط': 'گ', 'ظ': 'ڤ', 'ذ': 'ژ'
     };
 
     document.addEventListener('beforeinput', (e) => {
@@ -555,26 +581,13 @@
       }
     });
 
-    // گۆڕینی تەواوی دەقە کۆنەکانی Ali-K بۆ کوردی یۆنیکۆد
     function convertAliKString(text) {
       if (!text) return text;
       return text
-        .replace(/يَ/g, 'ێ')
-        .replace(/وِ/g, 'ۆ')
-        .replace(/رِ/g, 'ڕ')
-        .replace(/لَ/g, 'ڵ')
-        .replace(/ؤ/g, 'ۆ')
-        .replace(/ة/g, 'ە')
-        .replace(/ي/g, 'ی')
-        .replace(/ى/g, 'ی')
-        .replace(/ك/g, 'ک')
-        .replace(/ث/g, 'پ')
-        .replace(/ض/g, 'چ')
-        .replace(/ط/g, 'گ')
-        .replace(/ظ/g, 'ڤ')
-        .replace(/ذ/g, 'ژ')
-        .replace(/َ/g, '')
-        .replace(/ِ/g, '');
+        .replace(/يَ/g, 'ێ').replace(/وِ/g, 'ۆ').replace(/رِ/g, 'ڕ').replace(/لَ/g, 'ڵ')
+        .replace(/ؤ/g, 'ۆ').replace(/ة/g, 'ە').replace(/ي/g, 'ی').replace(/ى/g, 'ی')
+        .replace(/ك/g, 'ک').replace(/ث/g, 'پ').replace(/ض/g, 'چ').replace(/ط/g, 'گ')
+        .replace(/ظ/g, 'ڤ').replace(/ذ/g, 'ژ').replace(/َ/g, '').replace(/ِ/g, '');
     }
 
     function convertAliKToUnicode() {
@@ -590,7 +603,6 @@
       applyFontFamily('Tahoma');
     }
 
-    // کردنەوەی فایلەکانی Word (.docx/.doc) و PDF
     document.getElementById('fileInput').addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -608,6 +620,87 @@
       e.target.value = '';
     });
 
+    // دەرهێنانی ڕاستەوخۆی چوارچێوەی پەڕە (w:pgBorders) لە XMLـی ناو فایلی وۆرد
+    async function extractAndApplyDocxPageBorders(arrayBuffer, targetContainer) {
+      try {
+        const zip = await JSZip.loadAsync(arrayBuffer);
+        const docXmlFile = zip.file('word/document.xml');
+        if (!docXmlFile) return;
+
+        const xmlText = await docXmlFile.async('string');
+        const parser = new DOMParser();
+        const xmlDoc = parser.parseFromString(xmlText, 'application/xml');
+        const pgBorders = xmlDoc.getElementsByTagName('w:pgBorders')[0];
+        if (!pgBorders) return;
+
+        const mapSide = (sideName) => {
+          const el = pgBorders.getElementsByTagName(`w:${sideName}`)[0];
+          if (!el) return null;
+          const val = el.getAttribute('w:val') || 'single';
+          if (val === 'none' || val === 'nil') return { css: 'none', space: 10 };
+
+          // ئەستووریی هێڵ لە وۆرد بە هەشت یەکی خاڵ (1/8 pt) دەپێورێت
+          const sz = parseInt(el.getAttribute('w:sz') || '12', 10);
+          const pxWidth = Math.max(1.5, Math.round((sz / 8) * 1.33));
+
+          let color = el.getAttribute('w:color') || '000000';
+          if (color === 'auto' || !/^[0-9A-Fa-f]{6}$/.test(color)) color = '000000';
+
+          const space = parseInt(el.getAttribute('w:space') || '24', 10); // بە خاڵ (pt)
+          let style = 'solid';
+          if (val.includes('double') || val.includes('triple') || val.includes('thickThin')) style = 'double';
+          else if (val.includes('dash')) style = 'dashed';
+          else if (val.includes('dot')) style = 'dotted';
+          else if (val.includes('ridge') || val.includes('emboss') || val.includes('3d')) style = 'ridge';
+
+          return {
+            css: `${style === 'double' ? Math.max(4, pxWidth * 2) : pxWidth}px ${style} #${color}`,
+            spacePt: space
+          };
+        };
+
+        const top = mapSide('top');
+        const bottom = mapSide('bottom');
+        const left = mapSide('left');
+        const right = mapSide('right');
+
+        targetContainer.querySelectorAll('section.docx').forEach(sec => {
+          const borderOverlay = document.createElement('div');
+          borderOverlay.className = 'extracted-page-border';
+
+          if (top) {
+            borderOverlay.style.borderTop = top.css;
+            borderOverlay.style.top = `${top.spacePt}pt`;
+          } else {
+            borderOverlay.style.top = '12mm';
+          }
+          if (bottom) {
+            borderOverlay.style.borderBottom = bottom.css;
+            borderOverlay.style.bottom = `${bottom.spacePt}pt`;
+          } else {
+            borderOverlay.style.bottom = '12mm';
+          }
+          if (left) {
+            borderOverlay.style.borderLeft = left.css;
+            borderOverlay.style.left = `${left.spacePt}pt`;
+          } else {
+            borderOverlay.style.left = '12mm';
+          }
+          if (right) {
+            borderOverlay.style.borderRight = right.css;
+            borderOverlay.style.right = `${right.spacePt}pt`;
+          } else {
+            borderOverlay.style.right = '12mm';
+          }
+
+          sec.appendChild(borderOverlay);
+        });
+      } catch (err) {
+        console.warn('Border XML extraction warning:', err);
+      }
+    }
+
+    // کردنەوەی ڕاستەقینەی DOCX بە پاراستنی تەواوی چوارچێوە و خشتە و فۆنت
     async function openDocxFile(arrayBuffer) {
       const wrapper = document.getElementById('zoomWrapper');
       wrapper.innerHTML = '<div id="docxRenderTarget"></div>';
@@ -621,14 +714,20 @@
         ignoreFonts: false,
         breakPages: true,
         experimental: true,
-        useBase64URL: true
+        useBase64URL: true,
+        renderHeaders: true,
+        renderFooters: true,
+        renderFootnotes: true
       });
+
+      // چەسپاندنی چوارچێوەی پەڕەی وۆرد لە XMLـەوە
+      await extractAndApplyDocxPageBorders(arrayBuffer, target);
 
       target.querySelectorAll('section.docx').forEach(sec => {
         sec.setAttribute('contenteditable', 'true');
       });
 
-      fitToMobileScreen();
+      setTimeout(fitToMobileScreen, 60);
     }
 
     function openLegacyDocFile(arrayBuffer) {
