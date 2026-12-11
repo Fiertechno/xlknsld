@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="ku" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <title>دەستکاریکەری پێشکەوتووی Word و PDF (A4)</title>
+
+  <!-- بارکردنی خۆکاری فۆنتەکان لە فۆڵدەری fonts/ لە ناو GitHub -->
+  <style id="dynamic-fonts-style">
+    @font-face {
+      font-family: 'Ali_K_Alwand';
+      src: url('./fonts/Ali_K_Alwand.ttf') format('truetype');
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Ali_K_Samik';
+      src: url('./fonts/Ali_K_Samik.ttf') format('truetype');
+      font-display: swap;
+    }
+    @font-face {
+      font-family: '16_Sarchia_Bahasht_1';
+      src: url('./fonts/16_Sarchia_Bahasht_1.ttf') format('truetype');
+      font-display: swap;
+    }
+  </style>
+
+  <!-- کتێبخانەکانی خوێندنەوەی Word و PDF -->
+  <script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://unpkg.com/docx-preview@0.3.3/dist/docx-preview.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+  <style>
+    :root {
+      --primary: #1e3a8a;
+      --primary-light: #2563eb;
+      --accent: #059669;
+      --danger: #dc2626;
+      --bg: #e2e8f0;
+      --surface: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: '16_Sarchia_Bahasht_1', 'Segoe UI', Tahoma, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    /* شریتی سەرەوە */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: var(--primary);
+      color: #fff;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .app-title {
+      font-size: 15px;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .font-status {
+      font-size: 11px;
+      background: rgba(255,255,255,0.18);
+      padding: 3px 8px;
+      border-radius: 12px;
+    }
+
+    .action-buttons {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-family: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      transition: opacity 0.15s;
+    }
+
+    .btn:active { opacity: 0.8; }
+    .btn-upload { background: #f59e0b; color: #000; }
+    .btn-save-pdf { background: var(--accent); color: #fff; }
+    .btn-print { background: #3b82f6; color: #fff; }
+    .btn-convert { background: #7c3aed; color: #fff; }
+    .btn-tool { background: #f1f5f9; color: #1e293b; border: 1px solid #cbd5e1; }
+    .btn-tool.active { background: #dbeafe; border-color: #2563eb; color: #1d4ed8; }
+
+    /* شریتی ئامرازە جوڵاوەکان بۆ مۆبایل */
+    .ribbon {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 10px;
+      overflow-x: auto;
+      background: #f8fafc;
+      scrollbar-width: none;
+    }
+    .ribbon::-webkit-scrollbar { display: none; }
+
+    select, input[type="color"] {
+      height: 30px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 0 6px;
+      font-size: 12px;
+      background: #fff;
+      font-family: inherit;
+    }
+
+    .divider {
+      width: 1px;
+      height: 22px;
+      background: var(--border);
+      flex-shrink: 0;
+    }
+
+    /* ناوچەی پەڕەکە */
+    .workspace {
+      flex: 1;
+      overflow: auto;
+      padding: 12px 6px 80px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .zoom-wrapper {
+      transform-origin: top center;
+      transition: transform 0.15s ease;
+    }
+
+    /* پەڕەی ستانداردی A4 */
+    .a4-container {
+      width: 210mm;
+      min-height: 297mm;
+      background: #ffffff;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+      margin: 0 auto 16px;
+      position: relative;
+      direction: rtl;
+    }
+
+    .editable-a4 {
+      width: 210mm;
+      min-height: 297mm;
+      padding: 15mm;
+      outline: none;
+      font-size: 14pt;
+      line-height: 1.7;
+      direction: rtl;
+      text-align: right;
+    }
+
+    /* ڕێکخستنی docx-preview تاکو دەستکاری بکرێت و نەشێوێت */
+    .docx-wrapper {
+      background: transparent !important;
+      padding: 0 !important;
+    }
+    .docx-wrapper > section.docx {
+      margin: 0 auto 14px !important;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.14) !important;
+      width: 210mm !important;
+      min-height: 297mm !important;
+      outline: none !important;
+    }
+
+    /* پەڕەکانی PDF */
+    .pdf-page-box {
+      position: relative;
+      width: 210mm;
+      height: 297mm;
+      background: #fff;
+      margin: 0 auto 16px;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.15);
+      overflow: hidden;
+    }
+    .pdf-page-box canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+    }
+    .pdf-overlay-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+    }
+
+    .floating-box {
+      position: absolute;
+      min-width: 60px;
+      min-height: 28px;
+      padding: 4px 6px;
+      border: 1px dashed #2563eb;
+      background: rgba(255,255,255,0.92);
+      color: #000;
+      font-size: 14pt;
+      cursor: move;
+      outline: none;
+      direction: rtl;
+      z-index: 10;
+    }
+    .floating-box:focus {
+      border: 1.5px solid #059669;
+      background: #fff;
+    }
+
+    .whiteout-box {
+      position: absolute;
+      background: #ffffff;
+      border: 1px dashed #94a3b8;
+      cursor: move;
+      resize: both;
+      overflow: auto;
+      z-index: 8;
+    }
+
+    /* کۆنترۆڵی زووم لە خوارەوە */
+    .bottom-bar {
+      position: fixed;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.9);
+      color: #fff;
+      padding: 6px 14px;
+      border-radius: 24px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      z-index: 1000;
+      font-size: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    }
+    .bottom-bar button {
+      background: rgba(255,255,255,0.2);
+      color: #fff;
+      border: none;
+      border-radius: 50%;
+      width: 26px;
+      height: 26px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    /* مۆداڵی هەڵبژاردنی شێوازی PDF */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 2000;
+      padding: 16px;
+    }
+    .modal-card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 18px;
+      max-width: 400px;
+      width: 100%;
+      text-align: right;
+    }
+    .modal-card h3 { margin: 0 0 10px; font-size: 16px; color: var(--primary); }
+    .modal-card p { font-size: 13px; color: #475569; line-height: 1.6; margin-bottom: 14px; }
+    .modal-actions { display: flex; flex-direction: column; gap: 8px; }
+
+    /* ڕێکخستنی چاپ و PDF */
+    @media print {
+      body { background: #fff !important; }
+      .topbar, .bottom-bar, .modal-backdrop { display: none !important; }
+      .workspace { padding: 0 !important; overflow: visible !important; }
+      .zoom-wrapper { transform: none !important; width: 100% !important; }
+      .a4-container, .docx-wrapper > section.docx, .pdf-page-box {
+        box-shadow: none !important;
+        margin: 0 !important;
+        page-break-after: always;
+      }
+      .floating-box, .whiteout-box { border: none !important; resize: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="header-row">
+      <div class="app-title">
+        <span>📄 دەستکاریکەری Word و PDF</span>
+        <span class="font-status" id="fontStatus">فۆنتەکان: ئامادەن</span>
+      </div>
+      <div class="action-buttons">
+        <label class="btn btn-upload" for="fileInput">📂 کردنەوەی فایل</label>
+        <input type="file" id="fileInput" accept=".docx,.doc,.pdf" hidden />
+
+        <button class="btn btn-convert" onclick="convertAliKToUnicode()" title="گۆڕینی پیتە عەرەبییەکانی Ali-K بۆ کوردی یۆنیکۆد">🔄 Ali-K ➔ کوردی</button>
+        <button class="btn btn-save-pdf" onclick="exportDirectPDF()">💾 PDF ڕاستەوخۆ</button>
+        <button class="btn btn-print" onclick="printA4()">🖨️ چاپ / PDF</button>
+      </div>
+    </div>
+
+    <div class="ribbon">
+      <!-- هەڵبژاردنی فۆنت -->
+      <select id="fontSelector" onchange="applyFontFamily(this.value)">
+        <option value="16_Sarchia_Bahasht_1">16_Sarchia_Bahasht_1</option>
+        <option value="Ali_K_Alwand">Ali_K_Alwand (ئەلوەند)</option>
+        <option value="Ali_K_Samik">Ali_K_Samik (سەمیک)</option>
+        <option value="Tahoma">Tahoma</option>
+        <option value="Arial">Arial</option>
+        <option value="Times New Roman">Times New Roman</option>
+      </select>
+
+      <!-- قەبارەی فۆنت -->
+      <select id="fontSizeSelector" onchange="applyFontSize(this.value)">
+        <option value="10pt">10</option>
+        <option value="12pt">12</option>
+        <option value="14pt" selected>14</option>
+        <option value="16pt">16</option>
+        <option value="18pt">18</option>
+        <option value="20pt">20</option>
+        <option value="24pt">24</option>
+        <option value="28pt">28</option>
+      </select>
+
+      <!-- دۆخی کیبۆردی عەرەبی بۆ کوردی -->
+      <button class="btn btn-tool" id="arabicModeBtn" onclick="toggleArabicKeyboardMode()">⌨️ کیبۆردی عەرەبی: ناچالاک</button>
+
+      <div class="divider"></div>
+
+      <button class="btn btn-tool" onclick="execCmd('bold')"><b>B</b></button>
+      <button class="btn btn-tool" onclick="execCmd('italic')"><i>I</i></button>
+      <button class="btn btn-tool" onclick="execCmd('underline')"><u>U</u></button>
+      <input type="color" id="textColor" value="#000000" onchange="execCmd('foreColor', this.value)" title="ڕەنگی دەق" />
+
+      <div class="divider"></div>
+
+      <button class="btn btn-tool" onclick="execCmd('justifyRight')">ڕاست</button>
+      <button class="btn btn-tool" onclick="execCmd('justifyCenter')">ناوەڕاست</button>
+      <button class="btn btn-tool" onclick="execCmd('justifyLeft')">چەپ</button>
+      <button class="btn btn-tool" onclick="insertTable()">+ خشتە</button>
+
+      <div class="divider"></div>
+
+      <!-- ئامرازەکانی سەر PDF -->
+      <button class="btn btn-tool" onclick="addFloatingTextBox()">+ سندوقی دەق (PDF)</button>
+      <button class="btn btn-tool" onclick="addWhiteoutBox()">⬜ سپیکردنەوە (PDF)</button>
+    </div>
+  </header>
+
+  <main class="workspace" id="workspace">
+    <div class="zoom-wrapper" id="zoomWrapper">
+      <div class="a4-container" id="defaultContainer">
+        <div class="editable-a4" id="editor" contenteditable="true" style="font-family: '16_Sarchia_Bahasht_1', sans-serif;">
+          <p style="text-align: center; font-size: 18pt; font-weight: bold;">بەخێربێیت بۆ دەستکاریکەری پەڕەی A4</p>
+          <p>کلیک لە دوگمەی <b>«📂 کردنەوەی فایل»</b> لە سەرەوە بکە بۆ بەرزکردنەوەی فایلی وۆرد (<b>.docx / .doc</b>) یان <b>.pdf</b>، یان ڕاستەوخۆ لێرە دەست بە نووسین بکە.</p>
+          <p>تێبینی: هەر سێ فۆنتەکانی <b>Ali_K_Alwand</b> و <b>Ali_K_Samik</b> و <b>16_Sarchia_Bahasht_1</b> بە شێوەی خۆکار لە فۆڵدەری <code>fonts/</code> بار دەبن.</p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div class="bottom-bar">
+    <button onclick="changeZoom(-0.1)">−</button>
+    <span id="zoomLabel">100%</span>
+    <button onclick="changeZoom(0.1)">+</button>
+    <button onclick="fitToMobileScreen()" style="border-radius: 12px; width: auto; padding: 0 8px; font-size: 11px;">گونجاندن</button>
+  </div>
+
+  <!-- پەنجەرەی هەڵبژاردن بۆ PDF -->
+  <div class="modal-backdrop" id="pdfModal">
+    <div class="modal-card">
+      <h3>شێوازی کردنەوەی فایلی PDF هەڵبژێرە</h3>
+      <p>بۆ ئەوەی دیزاین و فۆنتەکان بە هیچ شێوەیەک تێک نەچن، دۆخی یەکەم هەڵبژێرە:</p>
+      <div class="modal-actions">
+        <button class="btn btn-save-pdf" style="justify-content:center; padding:10px;" onclick="loadPdfAsCanvas()">
+          ١. پاراستنی ١٠٠٪ی دیزاین + نووسین و سڕینەوە لەسەری (پێشنیارکراو)
+        </button>
+        <button class="btn btn-tool" style="justify-content:center; padding:10px;" onclick="loadPdfAsExtractedText()">
+          ٢. دەرهێنانی دەقەکان بە ڕێکخستنی دێڕی RTL
+        </button>
+        <button class="btn btn-tool" style="justify-content:center; color:#dc2626;" onclick="closePdfModal()">پاشگەزبوونەوە</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    let currentZoom = 1;
+    let arabicKeyboardMode = false;
+    let pendingPdfBuffer = null;
+
+    // گونجاندنی قەبارەی پەڕەی A4 لەگەڵ شاشەی مۆبایل
+    function fitToMobileScreen() {
+      const screenWidth = window.innerWidth - 16;
+      const a4PixelWidth = 794; // 210mm لە 96dpi
+      if (screenWidth < a4PixelWidth) {
+        currentZoom = +(screenWidth / a4PixelWidth).toFixed(2);
+      } else {
+        currentZoom = 1;
+      }
+      applyZoom();
+    }
+
+    function changeZoom(delta) {
+      currentZoom = Math.min(2, Math.max(0.3, +(currentZoom + delta).toFixed(2)));
+      applyZoom();
+    }
+
+    function applyZoom() {
+      const wrapper = document.getElementById('zoomWrapper');
+      wrapper.style.transform = `scale(${currentZoom})`;
+      document.getElementById('zoomLabel').textContent = Math.round(currentZoom * 100) + '%';
+    }
+
+    window.addEventListener('load', () => {
+      fitToMobileScreen();
+      verifyFontsLoaded();
+    });
+    window.addEventListener('resize', fitToMobileScreen);
+
+    // پشکنینی باربوونی فۆنتەکان لە فۆڵدەری fonts/
+    async function verifyFontsLoaded() {
+      if (!document.fonts) return;
+      try {
+        await document.fonts.ready;
+        const targetFonts = ['Ali_K_Alwand', 'Ali_K_Samik', '16_Sarchia_Bahasht_1'];
+        let loadedCount = 0;
+        for (const f of targetFonts) {
+          try {
+            await document.fonts.load(`16px "${f}"`);
+            if (document.fonts.check(`16px "${f}"`)) loadedCount++;
+          } catch (e) {}
+        }
+        const statusEl = document.getElementById('fontStatus');
+        statusEl.textContent = loadedCount > 0
+          ? `فۆنتەکان: ${loadedCount}/3 چالاکن`
+          : 'فۆنتەکان: ئامادەن';
+      } catch (e) {}
+    }
+
+    // فرمانەکانی دەستکاریکردن
+    function execCmd(command, value = null) {
+      document.execCommand(command, false, value);
+    }
+
+    // جێبەجێکردنی فۆنت لەسەر دەقی دیاریکراو یان تەواوی پەڕەکە
+    function applyFontFamily(fontName) {
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed && sel.rangeCount > 0) {
+        const range = sel.getRangeAt(0);
+        const span = document.createElement('span');
+        span.style.setProperty('font-family', `"${fontName}", sans-serif`, 'important');
+        try {
+          range.surroundContents(span);
+        } catch (e) {
+          document.execCommand('fontName', false, fontName);
+        }
+      } else {
+        // ئەگەر هیچ دەقێک دیاری نەکرابوو، بەسەر هەموو پەڕە چالاکەکەدا جێبەجێی بکە
+        const targets = document.querySelectorAll('#editor, .docx-wrapper > section.docx, .floating-box');
+        targets.forEach(el => {
+          el.style.setProperty('font-family', `"${fontName}", sans-serif`, 'important');
+          el.querySelectorAll('p, span, div, td, th, li, b, strong').forEach(child => {
+            child.style.setProperty('font-family', `"${fontName}", sans-serif`, 'important');
+          });
+        });
+      }
+    }
+
+    function applyFontSize(size) {
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed && sel.rangeCount > 0) {
+        const range = sel.getRangeAt(0);
+        const span = document.createElement('span');
+        span.style.fontSize = size;
+        try {
+          range.surroundContents(span);
+        } catch (e) {}
+      }
+    }
+
+    function insertTable() {
+      const html = `
+        <table border="1" style="width:100%; border-collapse:collapse; margin:10px 0; text-align:right;">
+          <tr><th style="padding:6px;">ستوونی ١</th><th style="padding:6px;">ستوونی ٢</th><th style="padding:6px;">ستوونی ٣</th></tr>
+          <tr><td style="padding:6px;">خانە</td><td style="padding:6px;">خانە</td><td style="padding:6px;">خانە</td></tr>
+        </table><p></p>`;
+      document.execCommand('insertHTML', false, html);
+    }
+
+    // دۆخی کیبۆردی عەرەبی ➔ کوردی لە کاتی نووسیندا
+    function toggleArabicKeyboardMode() {
+      arabicKeyboardMode = !arabicKeyboardMode;
+      const btn = document.getElementById('arabicModeBtn');
+      btn.classList.toggle('active', arabicKeyboardMode);
+      btn.textContent = arabicKeyboardMode ? '⌨️ کیبۆردی عەرەبی: چالاکە' : '⌨️ کیبۆردی عەرەبی: ناچالاک';
+    }
+
+    const arabicToKurdishKeyMap = {
+      'ة': 'ە',
+      'ؤ': 'ۆ',
+      'ي': 'ی',
+      'ى': 'ی',
+      'ك': 'ک',
+      'ث': 'پ',
+      'ض': 'چ',
+      'ط': 'گ',
+      'ظ': 'ڤ',
+      'ذ': 'ژ',
+      'رِ': 'ڕ',
+      'لَ': 'ڵ'
+    };
+
+    document.addEventListener('beforeinput', (e) => {
+      if (!arabicKeyboardMode || !e.data) return;
+      if (arabicToKurdishKeyMap[e.data]) {
+        e.preventDefault();
+        document.execCommand('insertText', false, arabicToKurdishKeyMap[e.data]);
+      }
+    });
+
+    // گۆڕینی تەواوی دەقە کۆنەکانی Ali-K بۆ کوردی یۆنیکۆد (وەک: ريَطاي قةد زؤرنابيَت -> ڕێگای قەد زۆرنابێت)
+    function convertAliKString(text) {
+      if (!text) return text;
+      return text
+        // بزوێنە تێکەڵەکان سەرەتا
+        .replace(/يَ/g, 'ێ')
+        .replace(/ئ يَ/g, 'ێ')
+        .replace(/وِ/g, 'ۆ')
+        .replace(/رِ/g, 'ڕ')
+        .replace(/لَ/g, 'ڵ')
+        .replace(/ؤ/g, 'ۆ')
+        .replace(/ة/g, 'ە')
+        .replace(/ي/g, 'ی')
+        .replace(/ى/g, 'ی')
+        .replace(/ك/g, 'ک')
+        .replace(/ث/g, 'پ')
+        .replace(/ض/g, 'چ')
+        .replace(/ط/g, 'گ')
+        .replace(/ظ/g, 'ڤ')
+        .replace(/ذ/g, 'ژ')
+        .replace(/َ/g, '')
+        .replace(/ِ/g, '');
+    }
+
+    function convertAliKToUnicode() {
+      const container = document.getElementById('zoomWrapper');
+      const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null, false);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (node.nodeValue && node.nodeValue.trim().length > 0) {
+          node.nodeValue = convertAliKString(node.nodeValue);
+        }
+      }
+      // دانانی فۆنتی سەرچیا بەهەشت بۆ ئەوەی یۆنیکۆدەکە زۆر جوان دەربکەوێت
+      document.getElementById('fontSelector').value = '16_Sarchia_Bahasht_1';
+      applyFontFamily('16_Sarchia_Bahasht_1');
+    }
+
+    // کردنەوەی فایلەکانی Word (.docx/.doc) و PDF
+    document.getElementById('fileInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const ext = file.name.split('.').pop().toLowerCase();
+      const buffer = await file.arrayBuffer();
+
+      if (ext === 'docx') {
+        await openDocxFile(buffer);
+      } else if (ext === 'doc') {
+        openLegacyDocFile(buffer);
+      } else if (ext === 'pdf') {
+        pendingPdfBuffer = buffer;
+        document.getElementById('pdfModal').style.display = 'flex';
+      }
+      e.target.value = '';
+    });
+
+    // خوێندنەوەی ڕاستەقینەی DOCX بە پاراستنی چوارچێوە و خشتە و فۆنت
+    async function openDocxFile(arrayBuffer) {
+      const wrapper = document.getElementById('zoomWrapper');
+      wrapper.innerHTML = '<div id="docxRenderTarget"></div>';
+      const target = document.getElementById('docxRenderTarget');
+
+      await docx.renderAsync(arrayBuffer, target, null, {
+        className: 'docx',
+        inWrapper: true,
+        ignoreWidth: false,
+        ignoreHeight: false,
+        ignoreFonts: false,
+        breakPages: true,
+        experimental: true,
+        useBase64URL: true
+      });
+
+      // چالاککردنی دەستکاریکردن لەسەر هەموو پەڕەکانی وۆرد
+      target.querySelectorAll('section.docx').forEach(sec => {
+        sec.setAttribute('contenteditable', 'true');
+      });
+
+      fitToMobileScreen();
+    }
+
+    // خوێندنەوەی فایلی کۆنی .doc
+    function openLegacyDocFile(arrayBuffer) {
+      const decoder = new TextDecoder('utf-16le');
+      let raw = decoder.decode(arrayBuffer);
+      let cleaned = raw.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ' ').replace(/\s{3,}/g, '\n');
+      const lines = cleaned.split('\n').filter(l => /[\u0600-\u06FFa-zA-Z0-9]/.test(l) && l.trim().length > 1);
+
+      const wrapper = document.getElementById('zoomWrapper');
+      wrapper.innerHTML = `
+        <div class="a4-container">
+          <div class="editable-a4" id="editor" contenteditable="true" style="font-family:'Ali_K_Alwand', sans-serif;">
+            ${lines.map(line => `<p>${line.trim()}</p>`).join('')}
+          </div>
+        </div>`;
+      fitToMobileScreen();
+    }
+
+    function closePdfModal() {
+      document.getElementById('pdfModal').style.display = 'none';
+    }
+
+    // شێوازی ١ی PDF: پاراستنی دیزاین بە کوالێتی HD + چینی دەستکاریکردن
+    async function loadPdfAsCanvas() {
+      closePdfModal();
+      if (!pendingPdfBuffer) return;
+
+      const pdf = await pdfjsLib.getDocument({ data: pendingPdfBuffer }).promise;
+      const wrapper = document.getElementById('zoomWrapper');
+      wrapper.innerHTML = '';
+
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        const page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale: 2.2 }); // کوالێتی زۆر بەرز بۆ چاپ و PDF
+
+        const pageBox = document.createElement('div');
+        pageBox.className = 'pdf-page-box';
+
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        const overlay = document.createElement('div');
+        overlay.className = 'pdf-overlay-layer';
+
+        pageBox.appendChild(canvas);
+        pageBox.appendChild(overlay);
+        wrapper.appendChild(pageBox);
+      }
+      fitToMobileScreen();
+    }
+
+    // شێوازی ٢ی PDF: دەرهێنانی دێڕەکان بە ڕێکخستنی زیرەکی RTL
+    async function loadPdfAsExtractedText() {
+      closePdfModal();
+      if (!pendingPdfBuffer) return;
+
+      const pdf = await pdfjsLib.getDocument({ data: pendingPdfBuffer }).promise;
+      const wrapper = document.getElementById('zoomWrapper');
+      wrapper.innerHTML = '';
+
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        const page = await pdf.getPage(pageNum);
+        const textContent = await page.getTextContent();
+
+        // کۆکردنەوەی پیت و وشەکان بەپێی بەرزیی دێڕ (Y)
+        const linesMap = {};
+        textContent.items.forEach(item => {
+          const y = Math.round(item.transform[5] / 5) * 5;
+          if (!linesMap[y]) linesMap[y] = [];
+          linesMap[y].push({ x: item.transform[4], str: item.str });
+        });
+
+        const sortedY = Object.keys(linesMap).map(Number).sort((a, b) => b - a);
+        let htmlLines = '';
+        sortedY.forEach(y => {
+          const lineItems = linesMap[y].sort((a, b) => b.x - a.x); // ڕیزکردن لە ڕاستەوە بۆ چەپ
+          const lineText = lineItems.map(i => i.str).join(' ').trim();
+          if (lineText) htmlLines += `<p>${lineText}</p>`;
+        });
+
+        const container = document.createElement('div');
+        container.className = 'a4-container';
+        container.innerHTML = `<div class="editable-a4" contenteditable="true" style="font-family:'16_Sarchia_Bahasht_1', sans-serif;">${htmlLines}</div>`;
+        wrapper.appendChild(container);
+      }
+      fitToMobileScreen();
+    }
+
+    // زیادکردنی سندوقی دەق و سپیکردنەوە لەسەر پەڕەی PDF
+    function addFloatingTextBox() {
+      const overlay = document.querySelector('.pdf-overlay-layer');
+      if (!overlay) {
+        alert('سەرەتا فایلی PDF بە شێوازی یەکەم بکەرەوە.');
+        return;
+      }
+      const box = document.createElement('div');
+      box.className = 'floating-box';
+      box.contentEditable = 'true';
+      box.style.top = '80px';
+      box.style.right = '60px';
+      box.style.fontFamily = `"${document.getElementById('fontSelector').value}", sans-serif`;
+      box.textContent = 'لێرە بنووسە...';
+      makeDraggable(box);
+      overlay.appendChild(box);
+      box.focus();
+    }
+
+    function addWhiteoutBox() {
+      const overlay = document.querySelector('.pdf-overlay-layer');
+      if (!overlay) {
+        alert('سەرەتا فایلی PDF بە شێوازی یەکەم بکەرەوە.');
+        return;
+      }
+      const box = document.createElement('div');
+      box.className = 'whiteout-box';
+      box.style.top = '120px';
+      box.style.right = '60px';
+      box.style.width = '180px';
+      box.style.height = '32px';
+      makeDraggable(box);
+      overlay.appendChild(box);
+    }
+
+    function makeDraggable(el) {
+      let startX = 0, startY = 0, origX = 0, origY = 0;
+      const onStart = (e) => {
+        if (document.activeElement === el && el.isContentEditable) return;
+        const point = e.touches ? e.touches[0] : e;
+        startX = point.clientX;
+        startY = point.clientY;
+        origX = el.offsetLeft;
+        origY = el.offsetTop;
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('touchmove', onMove, { passive: false });
+        document.addEventListener('mouseup', onEnd);
+        document.addEventListener('touchend', onEnd);
+      };
+      const onMove = (e) => {
+        const point = e.touches ? e.touches[0] : e;
+        const dx = (point.clientX - startX) / currentZoom;
+        const dy = (point.clientY - startY) / currentZoom;
+        el.style.left = (origX + dx) + 'px';
+        el.style.top = (origY + dy) + 'px';
+        el.style.right = 'auto';
+      };
+      const onEnd = () => {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('touchmove', onMove);
+        document.removeEventListener('mouseup', onEnd);
+        document.removeEventListener('touchend', onEnd);
+      };
+      el.addEventListener('mousedown', onStart);
+      el.addEventListener('touchstart', onStart, { passive: true });
+    }
+
+    // هەناردەکردنی ڕاستەوخۆ وەک PDF بە قەبارەی A4
+    async function exportDirectPDF() {
+      const wrapper = document.getElementById('zoomWrapper');
+      const prevZoom = currentZoom;
+      wrapper.style.transform = 'scale(1)';
+
+      const opt = {
+        margin: 0,
+        filename: 'document_A4.pdf',
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, letterRendering: true },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      };
+
+      await html2pdf().set(opt).from(wrapper).save();
+      wrapper.style.transform = `scale(${prevZoom})`;
+    }
+
+    function printA4() {
+      window.print();
+    }
+  </script>
+</body>
+</html>
